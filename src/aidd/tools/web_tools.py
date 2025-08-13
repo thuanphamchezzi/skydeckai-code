@@ -1,6 +1,7 @@
 import os
 import random
 import time
+from pathlib import Path
 from typing import List
 from urllib.parse import urlparse
 
@@ -91,17 +92,18 @@ async def handle_web_fetch(arguments: dict) -> List[TextContent]:
     # Validate and prepare file path if saving to file
     full_save_path = None
     if save_to_file:
-        if os.path.isabs(save_to_file):
-            full_save_path = os.path.abspath(save_to_file)
+        save_path_obj = Path(save_to_file)
+        if save_path_obj.is_absolute():
+            full_save_path = save_path_obj.resolve()
         else:
-            full_save_path = os.path.abspath(os.path.join(state.allowed_directory, save_to_file))
+            full_save_path = (Path(state.allowed_directory) / save_to_file).resolve()
 
         # Security check
-        if not full_save_path.startswith(state.allowed_directory):
+        if not str(full_save_path).startswith(state.allowed_directory):
             raise ValueError(f"Access denied: Path ({full_save_path}) must be within allowed directory")
 
         # Create parent directories if they don't exist
-        os.makedirs(os.path.dirname(full_save_path), exist_ok=True)
+        full_save_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
         # Make the request with a maximum size limit to prevent abuse
@@ -128,7 +130,7 @@ async def handle_web_fetch(arguments: dict) -> List[TextContent]:
 
         # Save to file if requested
         if full_save_path:
-            with open(full_save_path, 'wb') as f:
+            with full_save_path.open('wb') as f:
                 f.write(content)
 
         # Try to decode the content

@@ -6,6 +6,7 @@ import stat
 import subprocess
 import shutil
 from datetime import datetime
+from pathlib import Path
 from typing import List
 
 import mcp.types as types
@@ -295,22 +296,23 @@ def edit_file_tool():
 async def _read_single_file(path: str, offset: int = None, limit: int = None) -> List[TextContent]:
     """Helper function to read a single file with proper validation."""
     # Determine full path based on whether input is absolute or relative
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)  # Just normalize the absolute path
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()  # Just normalize the absolute path
     else:
         # For relative paths, join with allowed_directory
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"File does not exist: {full_path}")
-    if not os.path.isfile(full_path):
+    if not full_path.is_file():
         raise ValueError(f"Path is not a file: {full_path}")
 
     try:
-        with open(full_path, 'r', encoding='utf-8') as f:
+        with full_path.open('r', encoding='utf-8') as f:
             # If we have offset/limit parameters, read only the specified lines
             if offset is not None or limit is not None:
                 lines = f.readlines()
@@ -367,21 +369,22 @@ async def handle_write_file(arguments: dict):
         raise ValueError("content must be provided")
 
     # Determine full path based on whether input is absolute or relative
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)  # Just normalize the absolute path
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()  # Just normalize the absolute path
     else:
         # For relative paths, join with allowed_directory
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     try:
         # Create parent directories if they don't exist
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
+        full_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Write the file
-        with open(full_path, 'w', encoding='utf-8') as f:
+        with full_path.open('w', encoding='utf-8') as f:
             f.write(content)
 
         return [TextContent(
@@ -442,32 +445,34 @@ async def handle_move_file(arguments: dict):
         raise ValueError("destination must be provided")
 
     # Determine full paths based on whether inputs are absolute or relative
-    if os.path.isabs(source):
-        full_source = os.path.abspath(source)
+    source_obj = Path(source)
+    if source_obj.is_absolute():
+        full_source = source_obj.resolve()
     else:
-        full_source = os.path.abspath(os.path.join(state.allowed_directory, source))
+        full_source = (Path(state.allowed_directory) / source).resolve()
 
-    if os.path.isabs(destination):
-        full_destination = os.path.abspath(destination)
+    dest_obj = Path(destination)
+    if dest_obj.is_absolute():
+        full_destination = dest_obj.resolve()
     else:
-        full_destination = os.path.abspath(os.path.join(state.allowed_directory, destination))
+        full_destination = (Path(state.allowed_directory) / destination).resolve()
 
     # Security checks
-    if not full_source.startswith(state.allowed_directory):
+    if not str(full_source).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Source path ({full_source}) must be within allowed directory")
-    if not full_destination.startswith(state.allowed_directory):
+    if not str(full_destination).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Destination path ({full_destination}) must be within allowed directory")
 
     # Validate source exists
-    if not os.path.exists(full_source):
+    if not full_source.exists():
         raise ValueError(f"Source path does not exist: {source}")
 
     # Create parent directories of destination if they don't exist
-    os.makedirs(os.path.dirname(full_destination), exist_ok=True)
+    full_destination.parent.mkdir(parents=True, exist_ok=True)
 
     try:
         # Perform the move operation
-        os.rename(full_source, full_destination)
+        full_source.rename(full_destination)
         return [TextContent(
             type="text",
             text=f"Successfully moved {source} to {destination}"
@@ -489,46 +494,48 @@ async def handle_copy_file(arguments: dict):
         raise ValueError("destination must be provided")
 
     # Determine full paths based on whether inputs are absolute or relative
-    if os.path.isabs(source):
-        full_source = os.path.abspath(source)
+    source_obj = Path(source)
+    if source_obj.is_absolute():
+        full_source = source_obj.resolve()
     else:
-        full_source = os.path.abspath(os.path.join(state.allowed_directory, source))
+        full_source = (Path(state.allowed_directory) / source).resolve()
 
-    if os.path.isabs(destination):
-        full_destination = os.path.abspath(destination)
+    dest_obj = Path(destination)
+    if dest_obj.is_absolute():
+        full_destination = dest_obj.resolve()
     else:
-        full_destination = os.path.abspath(os.path.join(state.allowed_directory, destination))
+        full_destination = (Path(state.allowed_directory) / destination).resolve()
 
     # Security checks
-    if not full_source.startswith(state.allowed_directory):
+    if not str(full_source).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Source path ({full_source}) must be within allowed directory")
-    if not full_destination.startswith(state.allowed_directory):
+    if not str(full_destination).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Destination path ({full_destination}) must be within allowed directory")
 
     # Validate source exists
-    if not os.path.exists(full_source):
+    if not full_source.exists():
         raise ValueError(f"Source path does not exist: {source}")
 
     # Check if destination already exists
-    if os.path.exists(full_destination):
+    if full_destination.exists():
         raise ValueError(f"Destination already exists: {destination}")
 
     # Create parent directories of destination if they don't exist
-    os.makedirs(os.path.dirname(full_destination), exist_ok=True)
+    full_destination.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        if os.path.isdir(full_source):
+        if full_source.is_dir():
             if not recursive:
                 raise ValueError(f"Cannot copy directory without recursive flag: {source}")
             # Copy directory recursively
-            shutil.copytree(full_source, full_destination)
+            shutil.copytree(str(full_source), str(full_destination))
             return [TextContent(
                 type="text",
                 text=f"Successfully copied directory {source} to {destination}"
             )]
         else:
             # Copy file
-            shutil.copy2(full_source, full_destination)
+            shutil.copy2(str(full_source), str(full_destination))
             return [TextContent(
                 type="text",
                 text=f"Successfully copied file {source} to {destination}"
@@ -546,18 +553,19 @@ async def handle_search_files(arguments: dict):
         raise ValueError("pattern must be provided")
 
     # Determine full path for search start
-    if os.path.isabs(start_path):
-        full_start_path = os.path.abspath(start_path)
+    start_path_obj = Path(start_path)
+    if start_path_obj.is_absolute():
+        full_start_path = start_path_obj.resolve()
     else:
-        full_start_path = os.path.abspath(os.path.join(state.allowed_directory, start_path))
+        full_start_path = (Path(state.allowed_directory) / start_path).resolve()
 
     # Security check
-    if not full_start_path.startswith(state.allowed_directory):
+    if not str(full_start_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_start_path}) must be within allowed directory")
 
-    if not os.path.exists(full_start_path):
+    if not full_start_path.exists():
         raise ValueError(f"Start path does not exist: {start_path}")
-    if not os.path.isdir(full_start_path):
+    if not full_start_path.is_dir():
         raise ValueError(f"Start path is not a directory: {start_path}")
 
     matches = []
@@ -568,7 +576,7 @@ async def handle_search_files(arguments: dict):
         # First, check if this is a git repository and get tracked files
         result = subprocess.run(
             ['git', 'ls-files'],
-            cwd=full_start_path,
+            cwd=str(full_start_path),
             capture_output=True,
             text=True,
             check=True
@@ -577,7 +585,7 @@ async def handle_search_files(arguments: dict):
         # Also get git directories (excluding .git itself)
         dirs_result = subprocess.run(
             ['git', 'ls-tree', '-d', '-r', '--name-only', 'HEAD'],
-            cwd=full_start_path,
+            cwd=str(full_start_path),
             capture_output=True,
             text=True,
             check=True
@@ -590,21 +598,21 @@ async def handle_search_files(arguments: dict):
         # Process directories first
         for dir_path in dirs:
             if pattern in dir_path.lower():
-                if include_hidden or not any(part.startswith('.') for part in dir_path.split(os.sep)):
+                if include_hidden or not any(part.startswith('.') for part in Path(dir_path).parts):
                     matches.append(f"[DIR] {dir_path}")
 
         # Then process files
         for file_path in files:
             if pattern in file_path.lower():
-                if include_hidden or not any(part.startswith('.') for part in file_path.split(os.sep)):
+                if include_hidden or not any(part.startswith('.') for part in Path(file_path).parts):
                     matches.append(f"[FILE] {file_path}")
 
     except (subprocess.CalledProcessError, FileNotFoundError):
         # Fallback to regular directory walk if git is not available or not a git repository
         try:
-            for root, dirs, files in os.walk(full_start_path):
+            for root, dirs, files in os.walk(str(full_start_path)):
                 # Get paths relative to allowed directory
-                rel_root = os.path.relpath(root, state.allowed_directory)
+                rel_root = Path(root).relative_to(state.allowed_directory)
 
                 # Skip hidden directories if not included
                 if not include_hidden:
@@ -613,15 +621,15 @@ async def handle_search_files(arguments: dict):
                 # Process directories
                 for dir_name in dirs:
                     if pattern in dir_name.lower():
-                        rel_path = os.path.join(rel_root, dir_name)
-                        if include_hidden or not any(part.startswith('.') for part in rel_path.split(os.sep)):
+                        rel_path = rel_root / dir_name
+                        if include_hidden or not any(part.startswith('.') for part in rel_path.parts):
                             matches.append(f"[DIR] {rel_path}")
 
                 # Process files
                 for file_name in files:
                     if pattern in file_name.lower():
-                        rel_path = os.path.join(rel_root, file_name)
-                        if include_hidden or not any(part.startswith('.') for part in rel_path.split(os.sep)):
+                        rel_path = rel_root / file_name
+                        if include_hidden or not any(part.startswith('.') for part in rel_path.parts):
                             matches.append(f"[FILE] {rel_path}")
 
         except Exception as e:
@@ -648,23 +656,24 @@ async def handle_get_file_info(arguments: dict):
         raise ValueError("path must be provided")
 
     # Determine full path
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()
     else:
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory")
 
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"Path does not exist: {path}")
 
     try:
-        stat_info = os.stat(full_path)
+        stat_info = full_path.stat()
 
         # Format file type
-        file_type = "directory" if os.path.isdir(full_path) else "file"
+        file_type = "directory" if full_path.is_dir() else "file"
 
         # Format permissions in octal
         perms = stat.filemode(stat_info.st_mode)
@@ -688,30 +697,31 @@ async def handle_delete_file(arguments: dict):
         raise ValueError("path must be provided")
 
     # Determine full path
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()
     else:
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory")
 
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"Path does not exist: {path}")
 
     try:
-        if os.path.isdir(full_path):
+        if full_path.is_dir():
             # Check if directory is empty
-            if os.listdir(full_path):
+            if any(full_path.iterdir()):
                 raise ValueError(f"Cannot delete non-empty directory: {path}")
-            os.rmdir(full_path)
+            full_path.rmdir()
             return [TextContent(
                 type="text",
                 text=f"Successfully deleted empty directory: {path}"
             )]
         else:
-            os.remove(full_path)
+            full_path.unlink()
             return [TextContent(
                 type="text",
                 text=f"Successfully deleted file: {path}"
@@ -807,7 +817,8 @@ async def apply_file_edits(file_path: str, edits: List[dict], options: dict = No
     confidence_threshold = options.get('confidenceThreshold', 0.8)
 
     # Read file content
-    with open(file_path, 'r', encoding='utf-8') as f:
+    file_path_obj = Path(file_path)
+    with file_path_obj.open('r', encoding='utf-8') as f:
         content = f.read()
 
     # Track modifications
@@ -884,13 +895,13 @@ async def apply_file_edits(file_path: str, edits: List[dict], options: dict = No
             })
 
     # Create diff
-    diff = create_unified_diff(content, modified_content, os.path.basename(file_path))
+    diff = create_unified_diff(content, modified_content, Path(file_path).name)
     has_changes = modified_content != content
 
     # CRITICAL FIX: Write changes even if some edits failed (partial success)
     # This prevents the infinite retry loop
     if has_changes:
-        with open(file_path, 'w', encoding='utf-8') as f:
+        with file_path_obj.open('w', encoding='utf-8') as f:
             f.write(modified_content)
 
     # Build comprehensive result message
@@ -954,12 +965,13 @@ async def handle_edit_file(arguments: dict):
             raise ValueError("each edit must have oldText and newText properties")
 
     # Determine full path and validate
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()
     else:
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     try:

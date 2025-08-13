@@ -37,23 +37,24 @@ async def handle_list_directory(arguments: dict):
     path = arguments.get("path", ".")
 
     # Determine full path based on whether input is absolute or relative
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)  # Just normalize the absolute path
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()  # Just normalize the absolute path
     else:
         # For relative paths, join with allowed_directory
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"Path does not exist: {full_path}")
-    if not os.path.isdir(full_path):
+    if not full_path.is_dir():
         raise ValueError(f"Path is not a directory: {full_path}")
 
     # List directory contents
     entries = []
     try:
-        with os.scandir(full_path) as it:
+        with os.scandir(str(full_path)) as it:
             for entry in it:
                 try:
                     stat = entry.stat()
@@ -112,21 +113,22 @@ async def handle_create_directory(arguments: dict):
         raise ValueError("path must be provided")
 
     # Determine full path based on whether input is absolute or relative
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)  # Just normalize the absolute path
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()  # Just normalize the absolute path
     else:
         # For relative paths, join with allowed_directory
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check: ensure path is within allowed directory
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
-    already_exists = os.path.exists(full_path)
+    already_exists = full_path.exists()
 
     try:
         # Create directory and any necessary parent directories
-        os.makedirs(full_path, exist_ok=True)
+        full_path.mkdir(parents=True, exist_ok=True)
 
         if already_exists:
             return [TextContent(type="text", text=f"Directory already exists: {path}")]
@@ -174,12 +176,12 @@ async def handle_directory_tree(arguments: dict):
     max_depth = arguments.get("max_depth", 3)
 
     # Validate and get full path
-    full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
-    if not os.path.abspath(full_path).startswith(state.allowed_directory):
+    full_path = (Path(state.allowed_directory) / path).resolve()
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"Path does not exist: {full_path}")
-    if not os.path.isdir(full_path):
+    if not full_path.is_dir():
         raise ValueError(f"Path is not a directory: {full_path}")
 
     """
@@ -308,11 +310,11 @@ def find_git_repos_python(start_path: Path) -> list[Path]:
         # Check if current directory contains .git
         if ".git" in dirs:
             # Calculate relative path
-            rel_root = os.path.relpath(root, start_str)
-            if rel_root == ".":
+            rel_root = Path(root).relative_to(start_str)
+            if str(rel_root) == ".":
                 git_path = ".git"
             else:
-                git_path = rel_root + "/.git"
+                git_path = str(rel_root) + "/.git"
 
             git_dirs.append(Path(git_path))
 

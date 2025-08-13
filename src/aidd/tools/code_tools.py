@@ -4,6 +4,7 @@ import fnmatch
 import subprocess
 import json
 from datetime import datetime
+from pathlib import Path
 from typing import List, Dict, Any, Optional, Union, Tuple
 import platform
 import stat
@@ -94,18 +95,19 @@ async def handle_search_code(arguments: dict) -> List[TextContent]:
         raise ValueError("At least one pattern must be provided")
 
     # Determine full path for search start
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()
     else:
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory")
 
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"Path does not exist: {path}")
-    if not os.path.isdir(full_path):
+    if not full_path.is_dir():
         raise ValueError(f"Path is not a directory: {path}")
 
     # Results from all patterns
@@ -176,7 +178,7 @@ async def _search_with_ripgrep(
         cmd.append("--hidden")
 
     # Add pattern and path
-    cmd.extend([pattern, full_path])
+    cmd.extend([pattern, str(full_path)])
 
     try:
         result = subprocess.run(
@@ -207,17 +209,17 @@ async def _search_with_ripgrep(
                 file_path, line_num, content = parts[0], parts[1], parts[2]
 
                 # Get relative path for display
-                rel_path = os.path.relpath(file_path, state.allowed_directory)
+                rel_path = Path(file_path).relative_to(state.allowed_directory)
 
-                if rel_path not in files_with_matches:
+                if str(rel_path) not in files_with_matches:
                     # Get file modification time
-                    mod_time = os.path.getmtime(file_path)
-                    files_with_matches[rel_path] = {
+                    mod_time = Path(file_path).stat().st_mtime
+                    files_with_matches[str(rel_path)] = {
                         "mod_time": mod_time,
                         "matches": []
                     }
 
-                files_with_matches[rel_path]["matches"].append(f"{line_num}: {content}")
+                files_with_matches[str(rel_path)]["matches"].append(f"{line_num}: {content}")
 
         # Sort files by modification time (newest first)
         sorted_files = sorted(
@@ -288,43 +290,43 @@ async def _search_with_python(
     match_count = 0
 
     # Walk the directory tree
-    for root, dirs, files in os.walk(full_path):
+    for root, dirs, files in os.walk(str(full_path)):
         if match_count >= max_results:
             break
 
         if not include_hidden:
             # Remove hidden directories from dirs list to prevent os.walk from entering them
-            dirs[:] = [d for d in dirs if not is_hidden(os.path.join(root, d))] 
+            dirs[:] = [d for d in dirs if not is_hidden(Path(root) / d)] 
 
             # Filter out hidden files
-            files = [f for f in files if not is_hidden(os.path.join(root, f))]
+            files = [f for f in files if not is_hidden(Path(root) / f)]
 
         for filename in files:
             if match_count >= max_results:
                 break
 
-            file_path = os.path.join(root, filename)
+            file_path = Path(root) / filename
 
             # Get path relative to the search root for pattern matching
-            rel_path = os.path.relpath(file_path, full_path)
+            rel_path = file_path.relative_to(full_path)
 
             # Check if file matches include pattern
-            if not include_regex.match(filename) and not include_regex.match(rel_path):
+            if not include_regex.match(filename) and not include_regex.match(str(rel_path)):
                 continue
 
             # Check if file matches exclude pattern
-            if exclude_regex and (exclude_regex.match(filename) or exclude_regex.match(rel_path)):
+            if exclude_regex and (exclude_regex.match(filename) or exclude_regex.match(str(rel_path))):
                 continue
 
             # Get file modification time
             try:
-                mod_time = os.path.getmtime(file_path)
+                mod_time = file_path.stat().st_mtime
             except (OSError, IOError):
                 continue
 
             # Skip binary files
             try:
-                with open(file_path, 'r', encoding='utf-8') as f:
+                with file_path.open('r', encoding='utf-8') as f:
                     try:
                         # Try to read the first few bytes to check if it's a text file
                         f.read(4096)
@@ -335,11 +337,11 @@ async def _search_with_python(
                         continue
 
                     # Get relative path for display
-                    display_path = os.path.relpath(file_path, state.allowed_directory)
+                    display_path = file_path.relative_to(state.allowed_directory)
 
                     # Initialize entry for this file
-                    if display_path not in files_with_matches:
-                        files_with_matches[display_path] = {
+                    if str(display_path) not in files_with_matches:
+                        files_with_matches[str(display_path)] = {
                             "mod_time": mod_time,
                             "matches": []
                         }
@@ -347,7 +349,7 @@ async def _search_with_python(
                     # Search for pattern in each line
                     for line_num, line in enumerate(f, 1):
                         if regex.search(line):
-                            files_with_matches[display_path]["matches"].append(f"{line_num}: {line.rstrip()}")
+                            files_with_matches[str(display_path)]["matches"].append(f"{line_num}: {line.rstrip()}")
                             match_count += 1
 
                             if match_count >= max_results:
@@ -395,10 +397,11 @@ async def _search_with_python(
     )]
 
 
-def is_hidden_windows(filepath: str) -> bool:
+def is_hidden_windows(filepath) -> bool:
     """Check if file/folder is hidden on Windows"""
     try:
-        attrs = os.stat(filepath).st_file_attributes
+        filepath_obj = Path(filepath) if not isinstance(filepath, Path) else filepath
+        attrs = filepath_obj.stat().st_file_attributes
         return attrs & stat.FILE_ATTRIBUTE_HIDDEN
     except (AttributeError, OSError):
         return False
@@ -409,11 +412,12 @@ def is_hidden_unix(name: str) -> bool:
     return name.startswith('.')
 
 
-def is_hidden(filepath: str) -> bool:
+def is_hidden(filepath) -> bool:
     """Cross-platform hidden file/folder detection"""
-    name = os.path.basename(filepath)
+    filepath_obj = Path(filepath) if not isinstance(filepath, Path) else filepath
+    name = filepath_obj.name
     
     if platform.system() == 'Windows':
-        return is_hidden_windows(filepath) or name.startswith('.')
+        return is_hidden_windows(filepath_obj) or name.startswith('.')
     else:
         return is_hidden_unix(name)

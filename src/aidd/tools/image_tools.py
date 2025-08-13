@@ -1,6 +1,7 @@
 import base64
 import io
 import os
+from pathlib import Path
 
 from mcp.types import TextContent
 from PIL import Image
@@ -59,33 +60,34 @@ async def handle_read_image_file(arguments: dict):
         raise ValueError("path must be provided")
 
     # Determine full path based on whether input is absolute or relative
-    if os.path.isabs(path):
-        full_path = os.path.abspath(path)  # Just normalize the absolute path
+    path_obj = Path(path)
+    if path_obj.is_absolute():
+        full_path = path_obj.resolve()  # Just normalize the absolute path
     else:
         # For relative paths, join with allowed_directory
-        full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+        full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         raise ValueError(f"File does not exist: {full_path}")
-    if not os.path.isfile(full_path):
+    if not full_path.is_file():
         raise ValueError(f"Path is not a file: {full_path}")
 
     # Check file size before attempting to read
-    file_size = os.path.getsize(full_path)
+    file_size = full_path.stat().st_size
     if file_size > max_size:
         raise ValueError(f"File size ({file_size} bytes) exceeds maximum allowed size ({max_size} bytes)")
 
     try:
         # Try to open the image with PIL to validate it's a valid image
-        with Image.open(full_path) as img:
+        with Image.open(str(full_path)) as img:
             # Get the image format
             image_format = img.format.lower()
             if not image_format:
                 # Try to determine format from file extension
-                ext = os.path.splitext(full_path)[1].lower().lstrip('.')
+                ext = full_path.suffix.lower().lstrip('.')
                 if ext in ['jpg', 'jpeg']:
                     image_format = 'jpeg'
                 elif ext in ['png', 'gif', 'webp']:

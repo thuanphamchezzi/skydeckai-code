@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from mcp.types import TextContent
 from .state import state
@@ -64,22 +65,21 @@ async def handle_update_allowed_directory(arguments: dict):
     if not directory:
         raise ValueError("directory must be provided")
 
-    # Handle home directory expansion
-    if directory.startswith("~"):
-        directory = os.path.expanduser(directory)
+    # Handle home directory expansion and create Path object
+    directory_path = Path(directory).expanduser()
 
     # Must be an absolute path
-    if not os.path.isabs(directory):
+    if not directory_path.is_absolute():
         raise ValueError("Directory must be an absolute path")
 
     # Normalize the path
-    directory = os.path.abspath(directory)
+    directory_path = directory_path.resolve()
 
     # Verify directory exists
-    if not os.path.isdir(directory):
-        raise ValueError(f"Path is not a directory: {directory}")
+    if not directory_path.is_dir():
+        raise ValueError(f"Path is not a directory: {directory_path}")
 
-    state.allowed_directory = directory
+    state.allowed_directory = str(directory_path)
     return [TextContent(
         type="text",
         text=f"Successfully updated allowed directory to: {state.allowed_directory}"

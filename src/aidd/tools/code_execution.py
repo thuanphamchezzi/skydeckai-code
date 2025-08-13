@@ -189,7 +189,7 @@ async def execute_code_in_temp_file(language: str, code: str, timeout: int) -> t
         # Note: We stay in the allowed directory as all operations should happen there
         try:
             os.unlink(temp_file)
-            if language == "rust" and os.path.exists(output_path):
+            if language == "rust" and Path(output_path).exists():
                 os.unlink(output_path)
         except Exception:
             pass
@@ -315,7 +315,7 @@ def get_comprehensive_shell_paths():
 
     # Get PATH from each shell as login shell
     for shell in shells:
-        if not os.path.exists(shell):
+        if not Path(shell).exists():
             continue
 
         # Different approaches for different shells
@@ -356,7 +356,7 @@ def deduplicate_paths(all_paths):
     merged_path = []
     for path in all_paths:
         path = path.strip()
-        if path and path not in seen and os.path.exists(path):
+        if path and path not in seen and Path(path).exists():
             seen.add(path)
             merged_path.append(path)
 

@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 from typing import Any, Dict, List
 
 import tree_sitter_c_sharp
@@ -83,7 +84,7 @@ def codebase_mapper_tool():
 
 def _detect_language(file_path: str) -> str:
     """Detect programming language based on file extension."""
-    ext = os.path.splitext(file_path)[1].lower()
+    ext = Path(file_path).suffix.lower()
     return LANGUAGE_MAP.get(ext, 'unknown')
 
 def _get_language_parser(language: str):
@@ -109,7 +110,7 @@ def _analyze_file(file_path: str) -> Dict[str, Any]:
 
         language = _detect_language(file_path)
         if language == 'unknown':
-            return {'error': f'Unsupported file type: {os.path.splitext(file_path)[1]}'}
+            return {'error': f'Unsupported file type: {Path(file_path).suffix}'}
 
         parser = _get_language_parser(language)
         if isinstance(parser, dict) and 'error' in parser:
@@ -373,18 +374,18 @@ async def handle_codebase_mapper(arguments: dict):
     path = arguments.get("path", ".")
 
     # Validate and get full path
-    full_path = os.path.abspath(os.path.join(state.allowed_directory, path))
+    full_path = (Path(state.allowed_directory) / path).resolve()
     if not full_path.startswith(state.allowed_directory):
         return [TextContent(
             type="text",
             text=json.dumps({'error': 'Access denied: Path must be within allowed directory'})
         )]
-    if not os.path.exists(full_path):
+    if not full_path.exists():
         return [TextContent(
             type="text",
             text=json.dumps({'error': f'Path does not exist: {path}'})
         )]
-    if not os.path.isdir(full_path):
+    if not full_path.is_dir():
         return [TextContent(type="text", text=json.dumps({'error': f'Path is not a directory: {path}'}))]
 
     analyzed_files = []
@@ -400,7 +401,7 @@ async def handle_codebase_mapper(arguments: dict):
         )
         if result.returncode == 0:
             files = [
-                os.path.join(full_path, f.strip())
+                str(full_path / f.strip())
                 for f in result.stdout.splitlines()
                 if f.strip()
             ]
@@ -415,7 +416,7 @@ async def handle_codebase_mapper(arguments: dict):
         for root, _, filenames in os.walk(full_path):
 
             # Get the directory name
-            dir_name = os.path.basename(root)
+            dir_name = Path(root).name
 
             # Skip hidden and build directories
             if dir_name.startswith('.') or dir_name in skip_dirs:
@@ -426,7 +427,7 @@ async def handle_codebase_mapper(arguments: dict):
                 if filename.startswith('.'):
                     continue
 
-                file_path = os.path.join(root, filename)
+                file_path = Path(root) / filename
                 language = _detect_language(file_path)
                 if language != 'unknown':
                     analyzed_files.append(file_path)
@@ -444,7 +445,7 @@ async def handle_codebase_mapper(arguments: dict):
     analysis_results = []
     errors = []
     for file_path in sorted(analyzed_files):
-        rel_path = os.path.relpath(file_path, full_path)
+        rel_path = Path(file_path).relative_to(full_path)
         try:
             result = _analyze_file(file_path)
 

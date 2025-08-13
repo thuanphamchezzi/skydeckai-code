@@ -4,6 +4,7 @@ import platform
 import subprocess
 import tempfile
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from mcp import types
@@ -168,13 +169,13 @@ def _get_default_screenshot_path() -> str:
 
     # Use the allowed directory from state if available, otherwise use temp directory
     if hasattr(state, 'allowed_directory') and state.allowed_directory:
-        base_dir = os.path.join(state.allowed_directory, "screenshots")
+        base_dir = Path(state.allowed_directory) / "screenshots"
         # Create screenshots directory if it doesn't exist
-        os.makedirs(base_dir, exist_ok=True)
+        base_dir.mkdir(exist_ok=True)
     else:
-        base_dir = tempfile.gettempdir()
+        base_dir = Path(tempfile.gettempdir())
 
-    return os.path.join(base_dir, filename)
+    return str(base_dir / filename)
 
 
 def _capture_with_mss(output_path: str, region: Optional[Dict[str, int]] = None) -> bool:
@@ -203,7 +204,8 @@ def _capture_with_mss(output_path: str, region: Optional[Dict[str, int]] = None)
             # Save it to the output path
             mss.tools.to_png(sct_img.rgb, sct_img.size, output=output_path)
 
-            return os.path.exists(output_path) and os.path.getsize(output_path) > 0
+            output_path_obj = Path(output_path)
+            return output_path_obj.exists() and output_path_obj.stat().st_size > 0
     except Exception as e:
         print(f"MSS screenshot error: {str(e)}")
         return False
@@ -365,7 +367,8 @@ def _format_error_with_available_windows(window_name: str, debug_info: Dict[str,
 
 def _verify_screenshot_success(output_path: str) -> bool:
     """Verify if a screenshot was successfully saved to the output path."""
-    return os.path.exists(output_path) and os.path.getsize(output_path) > 0
+    output_path_obj = Path(output_path)
+    return output_path_obj.exists() and output_path_obj.stat().st_size > 0
 
 
 def _try_mss_capture(output_path: str, window_region: Optional[Dict[str, int]], result: Dict[str, Any],
@@ -955,21 +958,22 @@ def capture_screenshot(output_path: Optional[str] = None, capture_mode: Optional
         output_path = _get_default_screenshot_path()
 
     # Handle relative paths with respect to allowed directory
-    if not os.path.isabs(output_path) and hasattr(state, 'allowed_directory') and state.allowed_directory:
-        full_output_path = os.path.abspath(os.path.join(state.allowed_directory, output_path))
+    output_path_obj = Path(output_path)
+    if not output_path_obj.is_absolute() and hasattr(state, 'allowed_directory') and state.allowed_directory:
+        full_output_path = (Path(state.allowed_directory) / output_path).resolve()
     else:
-        full_output_path = os.path.abspath(output_path)
+        full_output_path = output_path_obj.resolve()
 
     # Security check
     if hasattr(state, 'allowed_directory') and state.allowed_directory:
-        if not full_output_path.startswith(state.allowed_directory):
+        if not str(full_output_path).startswith(state.allowed_directory):
             return {
                 "success": False,
                 "error": f"Access denied: Path ({full_output_path}) must be within allowed directory"
             }
 
     # Ensure the output directory exists, creating it relative to the allowed directory
-    os.makedirs(os.path.dirname(full_output_path), exist_ok=True)
+    full_output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Convert to old parameters for compatibility with existing functions
     capture_area = "window" if capture_type in ["active_window", "named_window"] else "full"
@@ -980,11 +984,11 @@ def capture_screenshot(output_path: Optional[str] = None, capture_mode: Optional
         print(f"Detected platform: {system_name}")
 
     if system_name == "darwin" or system_name == "macos":
-        result = _capture_screenshot_macos(full_output_path, capture_area, window_name)
+        result = _capture_screenshot_macos(str(full_output_path), capture_area, window_name)
     elif system_name == "linux":
-        result = _capture_screenshot_linux(full_output_path, capture_area, window_name)
+        result = _capture_screenshot_linux(str(full_output_path), capture_area, window_name)
     elif system_name == "windows":
-        result = _capture_screenshot_windows(full_output_path, capture_area, window_name)
+        result = _capture_screenshot_windows(str(full_output_path), capture_area, window_name)
     else:
         result = {"success": False, "error": f"Unsupported platform: {system_name}"}
 
@@ -1041,17 +1045,18 @@ async def handle_capture_screenshot(arguments: dict) -> List[types.TextContent]:
         # Ensure output_path is properly resolved within allowed directory
         if output_path:
             # Resolve using allowed directory
-            if os.path.isabs(output_path):
+            output_path_obj = Path(output_path)
+            if output_path_obj.is_absolute():
                 # If path is absolute, just use it directly (security check is done in capture_screenshot)
-                resolved_path = output_path
+                resolved_path = str(output_path_obj)
             else:
                 # For relative paths, resolve against the allowed directory
-                resolved_path = os.path.join(state.allowed_directory, output_path)
+                resolved_path = str(Path(state.allowed_directory) / output_path)
 
             # Create parent directory if needed
-            dir_path = os.path.dirname(resolved_path)
-            if not os.path.exists(dir_path):
-                os.makedirs(dir_path, exist_ok=True)
+            dir_path = Path(resolved_path).parent
+            if not dir_path.exists():
+                dir_path.mkdir(parents=True, exist_ok=True)
 
             result = capture_screenshot(resolved_path, capture_mode, debug)
         else:

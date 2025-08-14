@@ -193,7 +193,7 @@ async def handle_directory_tree(arguments: dict):
        git ls-files then add to the visited
     3. List the remaining that is not in visited using rg -> find -> python
     """
-    root = {"name": full_path, "type": "directory", "children": []}
+    root = {"name": str(full_path), "type": "directory", "children": []}
     dir_cache = {"": root}
     try:
         paths = await git_ls(Path(full_path))

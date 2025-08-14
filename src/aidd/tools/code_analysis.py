@@ -3,6 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
+from mcp.types import TextContent
 
 import tree_sitter_c_sharp
 import tree_sitter_cpp
@@ -369,13 +370,12 @@ def _analyze_file(file_path: str) -> Dict[str, Any]:
 
 async def handle_codebase_mapper(arguments: dict):
     """Handle building a structural map of source code."""
-    from mcp.types import TextContent
 
     path = arguments.get("path", ".")
 
     # Validate and get full path
     full_path = (Path(state.allowed_directory) / path).resolve()
-    if not full_path.startswith(state.allowed_directory):
+    if not str(full_path).startswith(state.allowed_directory):
         return [TextContent(
             type="text",
             text=json.dumps({'error': 'Access denied: Path must be within allowed directory'})

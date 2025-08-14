@@ -99,7 +99,7 @@ async def handle_web_fetch(arguments: dict) -> List[TextContent]:
             full_save_path = (Path(state.allowed_directory) / save_to_file).resolve()
 
         # Security check
-        if not str(full_save_path).startswith(state.allowed_directory):
+        if not full_save_path.is_relative_to(Path(state.allowed_directory)):
             raise ValueError(f"Access denied: Path ({full_save_path}) must be within allowed directory")
 
         # Create parent directories if they don't exist

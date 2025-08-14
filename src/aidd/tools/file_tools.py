@@ -303,7 +303,7 @@ async def _read_single_file(path: str, offset: int = None, limit: int = None) ->
         # For relative paths, join with allowed_directory
         full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     if not full_path.exists():
@@ -376,7 +376,7 @@ async def handle_write_file(arguments: dict):
         # For relative paths, join with allowed_directory
         full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     try:
@@ -458,9 +458,9 @@ async def handle_move_file(arguments: dict):
         full_destination = (Path(state.allowed_directory) / destination).resolve()
 
     # Security checks
-    if not str(full_source).startswith(state.allowed_directory):
+    if not full_source.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Source path ({full_source}) must be within allowed directory")
-    if not str(full_destination).startswith(state.allowed_directory):
+    if not full_destination.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Destination path ({full_destination}) must be within allowed directory")
 
     # Validate source exists
@@ -507,9 +507,9 @@ async def handle_copy_file(arguments: dict):
         full_destination = (Path(state.allowed_directory) / destination).resolve()
 
     # Security checks
-    if not str(full_source).startswith(state.allowed_directory):
+    if not full_source.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Source path ({full_source}) must be within allowed directory")
-    if not str(full_destination).startswith(state.allowed_directory):
+    if not full_destination.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Destination path ({full_destination}) must be within allowed directory")
 
     # Validate source exists
@@ -560,7 +560,7 @@ async def handle_search_files(arguments: dict):
         full_start_path = (Path(state.allowed_directory) / start_path).resolve()
 
     # Security check
-    if not str(full_start_path).startswith(state.allowed_directory):
+    if not full_start_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_start_path}) must be within allowed directory")
 
     if not full_start_path.exists():
@@ -663,7 +663,7 @@ async def handle_get_file_info(arguments: dict):
         full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory")
 
     if not full_path.exists():
@@ -704,7 +704,7 @@ async def handle_delete_file(arguments: dict):
         full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory")
 
     if not full_path.exists():
@@ -971,7 +971,7 @@ async def handle_edit_file(arguments: dict):
     else:
         full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     try:

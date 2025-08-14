@@ -44,7 +44,7 @@ async def handle_list_directory(arguments: dict):
         # For relative paths, join with allowed_directory
         full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
     if not full_path.exists():
         raise ValueError(f"Path does not exist: {full_path}")
@@ -121,7 +121,7 @@ async def handle_create_directory(arguments: dict):
         full_path = (Path(state.allowed_directory) / path).resolve()
 
     # Security check: ensure path is within allowed directory
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     already_exists = full_path.exists()
@@ -177,7 +177,7 @@ async def handle_directory_tree(arguments: dict):
 
     # Validate and get full path
     full_path = (Path(state.allowed_directory) / path).resolve()
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
     if not full_path.exists():
         raise ValueError(f"Path does not exist: {full_path}")

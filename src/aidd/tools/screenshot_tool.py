@@ -966,7 +966,7 @@ def capture_screenshot(output_path: Optional[str] = None, capture_mode: Optional
 
     # Security check
     if hasattr(state, 'allowed_directory') and state.allowed_directory:
-        if not str(full_output_path).startswith(state.allowed_directory):
+        if not full_output_path.is_relative_to(Path(state.allowed_directory)):
             return {
                 "success": False,
                 "error": f"Access denied: Path ({full_output_path}) must be within allowed directory"

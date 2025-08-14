@@ -375,7 +375,7 @@ async def handle_codebase_mapper(arguments: dict):
 
     # Validate and get full path
     full_path = (Path(state.allowed_directory) / path).resolve()
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         return [TextContent(
             type="text",
             text=json.dumps({'error': 'Access denied: Path must be within allowed directory'})

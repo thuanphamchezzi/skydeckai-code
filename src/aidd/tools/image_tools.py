@@ -67,7 +67,7 @@ async def handle_read_image_file(arguments: dict):
         # For relative paths, join with allowed_directory
         full_path = (Path(state.allowed_directory) / path).resolve()
 
-    if not str(full_path).startswith(state.allowed_directory):
+    if not full_path.is_relative_to(Path(state.allowed_directory)):
         raise ValueError(f"Access denied: Path ({full_path}) must be within allowed directory ({state.allowed_directory})")
 
     if not full_path.exists():
